@@ -6,7 +6,7 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><maven.compiler.release>17</maven.compiler.release>
     <junit.version>5.11.4</junit.version><sonar.projectKey>secondia</sonar.projectKey><sonar.projectName>secondia</sonar.projectName>
-    <sonar.host.url>http://localhost:9000</sonar.host.url><jacoco.version>0.8.12</jacoco.version>
+    <sonar.host.url>http://localhost:9000</sonar.host.url><jacoco.version>0.8.14</jacoco.version>
   </properties>
   <dependencies><dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${junit.version}</version><scope>test</scope></dependency></dependencies>
   <build><finalName>secondia</finalName><plugins>
