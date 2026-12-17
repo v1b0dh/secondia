@@ -1,19 +1,44 @@
 pipeline {
     agent any
-    options { timestamps(); disableConcurrentBuilds() }
+
+    tools {
+        // These names must exactly match Manage Jenkins -> Tools.
+        jdk 'JDK 25'
+        maven 'Maven3'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
     environment {
+        // Replace with your Docker Hub account name.
         DOCKER_IMAGE = 'DOCKERHUB_USERNAME/secondia'
         DOCKER_TAG = 'latest'
         SONARQUBE_SERVER = 'secondia-sonarqube'
         SONAR_CREDENTIALS = 'secondia-sonar-token'
         DOCKER_CREDENTIALS = 'secondia-dockerhub'
     }
+
     stages {
-        stage('Checkout') { steps { checkout scm } }
-        stage('Maven Build and Tests') {
-            steps { bat 'mvn -B clean verify' }
-            post { always { junit testResults: 'target/surefire-reports/*.xml', allowEmptyResults: false } }
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
         }
+
+        stage('Maven Build and Tests') {
+            steps {
+                bat 'mvn -B clean verify'
+            }
+            post {
+                always {
+                    junit testResults: 'target/surefire-reports/*.xml', allowEmptyResults: false
+                }
+            }
+        }
+
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv("${SONARQUBE_SERVER}") {
@@ -23,18 +48,29 @@ pipeline {
                 }
             }
         }
+
         stage('Quality Gate') {
-            steps { timeout(time: 5, unit: 'MINUTES') { waitForQualityGate abortPipeline: true } }
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
         }
+
         stage('Docker Build') {
             steps {
                 bat 'docker build -t %DOCKER_IMAGE%:%DOCKER_TAG% .'
                 bat 'docker tag %DOCKER_IMAGE%:%DOCKER_TAG% %DOCKER_IMAGE%:%BUILD_NUMBER%'
             }
         }
+
         stage('Push to Docker Hub') {
             steps {
-                withCredentials([usernamePassword(credentialsId: "${DOCKER_CREDENTIALS}", usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_TOKEN')]) {
+                withCredentials([usernamePassword(
+                    credentialsId: "${DOCKER_CREDENTIALS}",
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
                     bat '''
                         @echo off
                         echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
@@ -49,9 +85,16 @@ pipeline {
             }
         }
     }
+
     post {
-        success { echo 'secondia: tests, SonarQube Quality Gate and Docker Hub push succeeded.' }
-        failure { echo 'secondia pipeline failed. Review Console Output.' }
-        always { echo 'secondia pipeline execution finished.' }
+        success {
+            echo 'secondia: Maven tests, SonarQube Quality Gate, Docker build and Docker Hub push succeeded.'
+        }
+        failure {
+            echo 'secondia pipeline failed. Review the stage Console Output.'
+        }
+        always {
+            echo 'secondia pipeline execution finished.'
+        }
     }
 }
