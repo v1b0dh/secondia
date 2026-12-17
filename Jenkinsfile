@@ -13,7 +13,6 @@ pipeline {
     }
 
     environment {
-        // Replace with your Docker Hub account name.
         DOCKER_IMAGE = 'bleh67/secondia'
         DOCKER_TAG = 'latest'
         SONARQUBE_SERVER = 'secondia-sonarqube'
@@ -35,24 +34,6 @@ pipeline {
             post {
                 always {
                     junit testResults: 'target/surefire-reports/*.xml', allowEmptyResults: false
-                }
-            }
-        }
-
-        stage('SonarQube Analysis') {
-            steps {
-                withSonarQubeEnv("${SONARQUBE_SERVER}") {
-                    withCredentials([string(credentialsId: "${SONAR_CREDENTIALS}", variable: 'SONAR_TOKEN')]) {
-                        bat 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.host.url=%SONAR_HOST_URL% -Dsonar.token=%SONAR_TOKEN%'
-                    }
-                }
-            }
-        }
-
-        stage('Quality Gate') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
                 }
             }
         }
@@ -84,14 +65,33 @@ pipeline {
                 }
             }
         }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv("${SONARQUBE_SERVER}") {
+                    withCredentials([string(credentialsId: "${SONAR_CREDENTIALS}", variable: 'SONAR_TOKEN')]) {
+                        bat 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.host.url=%SONAR_HOST_URL% -Dsonar.token=%SONAR_TOKEN%'
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                // Final stage: Jenkins waits for SonarQube's webhook result.
+                timeout(time: 15, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'secondia: Maven tests, SonarQube Quality Gate, Docker build and Docker Hub push succeeded.'
+            echo 'secondia: Maven tests, Docker build, Docker Hub push, SonarQube analysis and Quality Gate succeeded.'
         }
         failure {
-            echo 'secondia pipeline failed. Review the stage Console Output.'
+            echo 'secondia pipeline failed. Docker may already have been published if the failure occurred in the SonarQube stages.'
         }
         always {
             echo 'secondia pipeline execution finished.'
