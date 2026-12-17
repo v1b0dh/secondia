@@ -1,8 +1,8 @@
+
 pipeline {
     agent any
 
     tools {
-        // These names must exactly match Manage Jenkins -> Tools.
         jdk 'jdk-25'
         maven 'Maven3'
     }
@@ -21,6 +21,7 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -33,7 +34,8 @@ pipeline {
             }
             post {
                 always {
-                    junit testResults: 'target/surefire-reports/*.xml', allowEmptyResults: false
+                    junit testResults: 'target/surefire-reports/*.xml',
+                          allowEmptyResults: false
                 }
             }
         }
@@ -47,19 +49,35 @@ pipeline {
 
         stage('Push to Docker Hub') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: "${DOCKER_CREDENTIALS}",
-                    usernameVariable: 'DOCKERHUB_USER',
-                    passwordVariable: 'DOCKERHUB_TOKEN'
-                )]) {
-                    bat '''
-                        @echo off
-                        echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
-                        if errorlevel 1 exit /b 1
-                        docker push %DOCKER_IMAGE%:%DOCKER_TAG%
-                        if errorlevel 1 exit /b 1
-                        docker push %DOCKER_IMAGE%:%BUILD_NUMBER%
-                        if errorlevel 1 exit /b 1
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: "${DOCKER_CREDENTIALS}",
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    powershell '''
+                        $ErrorActionPreference = "Stop"
+
+                        $env:DOCKERHUB_TOKEN |
+                            docker login --username $env:DOCKERHUB_USER --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+
+                        docker push "$env:DOCKER_IMAGE`:$env:DOCKER_TAG"
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+
+                        docker push "$env:DOCKER_IMAGE`:$env:BUILD_NUMBER"
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+
                         docker logout
                     '''
                 }
@@ -69,8 +87,15 @@ pipeline {
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv("${SONARQUBE_SERVER}") {
-                    withCredentials([string(credentialsId: "${SONAR_CREDENTIALS}", variable: 'SONAR_TOKEN')]) {
-                        bat 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.host.url=%SONAR_HOST_URL% -Dsonar.token=%SONAR_TOKEN%'
+                    withCredentials([
+                        string(
+                            credentialsId: "${SONAR_CREDENTIALS}",
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        bat '''
+                            mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar -Dsonar.projectKey=secondia -Dsonar.projectName=secondia -Dsonar.host.url=%SONAR_HOST_URL% -Dsonar.token=%SONAR_TOKEN%
+                        '''
                     }
                 }
             }
@@ -78,7 +103,6 @@ pipeline {
 
         stage('Quality Gate') {
             steps {
-                // Final stage: Jenkins waits for SonarQube's webhook result.
                 timeout(time: 15, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
                 }
@@ -90,9 +114,11 @@ pipeline {
         success {
             echo 'secondia: Maven tests, Docker build, Docker Hub push, SonarQube analysis and Quality Gate succeeded.'
         }
+
         failure {
             echo 'secondia pipeline failed. Docker may already have been published if the failure occurred in the SonarQube stages.'
         }
+
         always {
             echo 'secondia pipeline execution finished.'
         }
