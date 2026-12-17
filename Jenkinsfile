@@ -51,7 +51,7 @@ pipeline {
             steps {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: "${DOCKER_CREDENTIALS}",
+                        credentialsId: 'secondia-dockerhub',
                         usernameVariable: 'DOCKERHUB_USER',
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
@@ -59,12 +59,17 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = "Stop"
 
+                        Write-Host "Docker Hub username: $env:DOCKERHUB_USER"
+                        Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
+
                         $env:DOCKERHUB_TOKEN |
                             docker login --username $env:DOCKERHUB_USER --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
                             exit $LASTEXITCODE
                         }
+
+                        Write-Host "Docker login successful."
 
                         docker push "$env:DOCKER_IMAGE`:$env:DOCKER_TAG"
 
@@ -116,7 +121,7 @@ pipeline {
         }
 
         failure {
-            echo 'secondia pipeline failed. Docker may already have been published if the failure occurred in the SonarQube stages.'
+            echo 'secondia pipeline failed. Check the failed stage in the console output.'
         }
 
         always {
