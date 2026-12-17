@@ -14,7 +14,7 @@ pipeline {
 
     environment {
         // Replace with your Docker Hub account name.
-        DOCKER_IMAGE = 'DOCKERHUB_USERNAME/secondia'
+        DOCKER_IMAGE = 'bleh67/secondia'
         DOCKER_TAG = 'latest'
         SONARQUBE_SERVER = 'secondia-sonarqube'
         SONAR_CREDENTIALS = 'secondia-sonar-token'
